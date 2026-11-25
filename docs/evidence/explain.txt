@@ -1,0 +1,105 @@
+rows in jobs: 992
+
+### Dense with filter (remote = true), k=10
+```
+Limit  (cost=142.23..142.26 rows=10 width=24) (actual time=1.955..1.958 rows=10 loops=1)
+  Buffers: shared hit=494
+  ->  Sort  (cost=142.23..142.62 rows=156 width=24) (actual time=1.953..1.955 rows=10 loops=1)
+        Sort Key: ((embedding <=> '[...384 floats...]'::vector))
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=494
+        ->  Index Scan using jobs_active_remote on jobs j  (cost=0.28..138.86 rows=156 width=24) (actual time=0.229..1.847 rows=156 loops=1)
+              Index Cond: (remote = true)
+              Filter: (embedding IS NOT NULL)
+              Buffers: shared hit=491
+Planning:
+  Buffers: shared hit=68
+Planning Time: 0.372 ms
+Execution Time: 2.013 ms
+```
+
+### Dense, no filter, k=10 (HNSW)
+```
+Limit  (cost=274.80..274.82 rows=10 width=24) (actual time=7.565..7.569 rows=10 loops=1)
+  Buffers: shared hit=5024
+  ->  Sort  (cost=274.80..277.28 rows=992 width=24) (actual time=7.563..7.566 rows=10 loops=1)
+        Sort Key: ((embedding <=> '[...384 floats...]'::vector))
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=5024
+        ->  Seq Scan on jobs j  (cost=0.00..253.36 rows=992 width=24) (actual time=0.037..7.325 rows=992 loops=1)
+              Filter: (is_active AND (embedding IS NOT NULL))
+              Buffers: shared hit=5024
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.148 ms
+Execution Time: 7.600 ms
+```
+
+### Dense, no filter, seqscan disabled (forces HNSW)
+```
+Limit  (cost=300.13..300.15 rows=10 width=24) (actual time=7.134..7.138 rows=10 loops=1)
+  Buffers: shared hit=4921
+  ->  Sort  (cost=300.13..302.61 rows=992 width=24) (actual time=7.132..7.134 rows=10 loops=1)
+        Sort Key: ((embedding <=> '[...384 floats...]'::vector))
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=4921
+        ->  Index Scan using jobs_active_updated on jobs j  (cost=0.28..278.69 rows=992 width=24) (actual time=0.040..6.871 rows=992 loops=1)
+              Filter: (embedding IS NOT NULL)
+              Buffers: shared hit=4921
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.120 ms
+Execution Time: 7.161 ms
+```
+
+### Keyword: 'python backend'
+```
+Limit  (cost=73.67..73.70 rows=10 width=12) (actual time=1.596..1.600 rows=10 loops=1)
+  Buffers: shared hit=186
+  ->  Sort  (cost=73.67..73.71 rows=16 width=12) (actual time=1.595..1.596 rows=10 loops=1)
+        Sort Key: (ts_rank_cd(j.tsv, '''python'' & ''backend'''::tsquery)) DESC, j.id
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=186
+        ->  Bitmap Heap Scan on jobs j  (cost=21.61..73.35 rows=16 width=12) (actual time=0.423..1.524 rows=41 loops=1)
+              Recheck Cond: (tsv @@ '''python'' & ''backend'''::tsquery)
+              Filter: is_active
+              Heap Blocks: exact=29
+              Buffers: shared hit=180
+              ->  Bitmap Index Scan on jobs_tsv_gin  (cost=0.00..21.61 rows=16 width=0) (actual time=0.179..0.179 rows=41 loops=1)
+                    Index Cond: (tsv @@ '''python'' & ''backend'''::tsquery)
+                    Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=78
+Planning Time: 3.037 ms
+Execution Time: 1.640 ms
+```
+
+### Active jobs changed since last run
+```
+Limit  (cost=18.95..33.59 rows=50 width=55) (actual time=0.197..0.198 rows=0 loops=1)
+  Buffers: shared hit=5
+  InitPlan 3 (returns $2)
+    ->  Aggregate  (cost=18.67..18.68 rows=1 width=8) (actual time=0.133..0.134 rows=1 loops=1)
+          Buffers: shared hit=3
+          InitPlan 2 (returns $1)
+            ->  Result  (cost=0.25..0.26 rows=1 width=8) (actual time=0.088..0.089 rows=1 loops=1)
+                  Buffers: shared hit=2
+                  InitPlan 1 (returns $0)
+                    ->  Limit  (cost=0.15..0.25 rows=1 width=8) (actual time=0.086..0.086 rows=1 loops=1)
+                          Buffers: shared hit=2
+                          ->  Index Only Scan Backward using ingest_runs_pkey on ingest_runs  (cost=0.15..57.90 rows=557 width=8) (actual time=0.085..0.085 rows=1 loops=1)
+                                Index Cond: (id IS NOT NULL)
+                                Heap Fetches: 1
+                                Buffers: shared hit=2
+          ->  Seq Scan on ingest_runs ingest_runs_1  (cost=0.00..18.40 rows=1 width=8) (actual time=0.126..0.128 rows=3 loops=1)
+                Filter: ((id < $1) AND (status = 'ok'::text))
+                Rows Removed by Filter: 1
+                Buffers: shared hit=3
+  ->  Index Scan Backward using jobs_active_updated on jobs j  (cost=0.28..97.15 rows=331 width=55) (actual time=0.195..0.195 rows=0 loops=1)
+        Index Cond: (updated_at > $2)
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=83
+Planning Time: 0.933 ms
+Execution Time: 0.262 ms
+```
