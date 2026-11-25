@@ -29,7 +29,7 @@ def embed(texts: list[str], is_query: bool = False, model: str | None = None) ->
     if s.embed_backend == "fake":
         return [_fake_vec(t, s.embed_dim) for t in texts]
     name = model or s.embed_model
-    if is_query and "bge" in name:
+    if is_query and "bge" in name and s.embed_query_prefix:
         # bge models are trained with this instruction prefix on queries only
         texts = ["Represent this sentence for searching relevant passages: " + t for t in texts]
     out = _model(name).encode(texts, normalize_embeddings=True, batch_size=32)

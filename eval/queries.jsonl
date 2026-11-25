@@ -1,0 +1,44 @@
+{"qid": "q01", "text": "backend engineer", "category": "exact_role", "split": "dev", "profile": {"roles": ["backend"]}}
+{"qid": "q02", "text": "product manager", "category": "exact_role", "split": "test", "profile": {"roles": ["product manager"]}}
+{"qid": "q03", "text": "account executive", "category": "exact_role", "split": "dev", "profile": {"roles": ["account executive"]}}
+{"qid": "q04", "text": "data analyst", "category": "exact_role", "split": "test", "profile": {"roles": ["analyst"]}}
+{"qid": "q05", "text": "solutions architect", "category": "exact_role", "split": "dev", "profile": {"roles": ["architect"]}}
+{"qid": "q06", "text": "customer success manager", "category": "exact_role", "split": "test", "profile": {"roles": ["customer success"]}}
+{"qid": "q07", "text": "security engineer", "category": "exact_role", "split": "dev", "profile": {"roles": ["security"]}}
+{"qid": "q08", "text": "ux designer", "category": "exact_role", "split": "test", "profile": {"roles": ["designer"]}}
+{"qid": "q09", "text": "python developer", "category": "skill", "split": "dev", "profile": {"skills": ["python"]}}
+{"qid": "q10", "text": "react typescript frontend", "category": "skill", "split": "test", "profile": {"skills": ["react", "typescript"]}}
+{"qid": "q11", "text": "kubernetes and terraform", "category": "skill", "split": "dev", "profile": {"skills": ["kubernetes", "terraform"]}}
+{"qid": "q12", "text": "sql and data pipelines", "category": "skill", "split": "test", "profile": {"skills": ["sql", "pipeline"]}}
+{"qid": "q13", "text": "salesforce administrator", "category": "skill", "split": "dev", "profile": {"skills": ["salesforce"]}}
+{"qid": "q14", "text": "java spring boot", "category": "skill", "split": "test", "profile": {"skills": ["java", "spring"]}}
+{"qid": "q15", "text": "machine learning engineer pytorch", "category": "skill", "split": "dev", "profile": {"skills": ["machine learning", "pytorch"], "roles": ["machine learning", "ml"]}}
+{"qid": "q16", "text": "seo content marketing", "category": "skill", "split": "test", "profile": {"skills": ["seo", "content"]}}
+{"qid": "q17", "text": "software engineer in Berlin", "category": "location_remote", "split": "dev", "profile": {"roles": ["engineer"], "locations": ["berlin"]}}
+{"qid": "q18", "text": "remote backend developer", "category": "location_remote", "split": "test", "profile": {"roles": ["backend"], "remote": true}}
+{"qid": "q19", "text": "marketing jobs in Paris", "category": "location_remote", "split": "dev", "profile": {"roles": ["marketing"], "locations": ["paris"]}}
+{"qid": "q20", "text": "fully remote data engineer", "category": "location_remote", "split": "test", "profile": {"roles": ["data"], "remote": true}}
+{"qid": "q21", "text": "sales role in London", "category": "location_remote", "split": "dev", "profile": {"roles": ["sales", "account"], "locations": ["london"]}}
+{"qid": "q22", "text": "jobs in Munich for engineers", "category": "location_remote", "split": "test", "profile": {"roles": ["engineer"], "locations": ["munich", "münchen"]}}
+{"qid": "q23", "text": "remote customer support", "category": "location_remote", "split": "dev", "profile": {"roles": ["support"], "remote": true}}
+{"qid": "q24", "text": "Amsterdam product role", "category": "location_remote", "split": "test", "profile": {"roles": ["product"], "locations": ["amsterdam"]}}
+{"qid": "q25", "text": "junior software developer", "category": "seniority", "split": "dev", "profile": {"roles": ["developer", "engineer"], "seniority": "junior"}}
+{"qid": "q26", "text": "software engineering internship", "category": "seniority", "split": "test", "profile": {"roles": ["intern"], "seniority": "intern"}}
+{"qid": "q27", "text": "werkstudent informatik", "category": "seniority", "split": "dev", "profile": {"seniority": "intern"}}
+{"qid": "q28", "text": "senior frontend engineer", "category": "seniority", "split": "test", "profile": {"roles": ["frontend"], "seniority": "senior"}}
+{"qid": "q29", "text": "head of engineering", "category": "seniority", "split": "dev", "profile": {"roles": ["engineering"], "seniority": "lead"}}
+{"qid": "q30", "text": "entry level marketing", "category": "seniority", "split": "test", "profile": {"roles": ["marketing"], "seniority": "junior"}}
+{"qid": "q31", "text": "something with computers where I can learn", "category": "vague", "split": "dev", "profile": {"seniority": "junior"}}
+{"qid": "q32", "text": "a job helping companies grow revenue", "category": "vague", "split": "test", "profile": {"roles": ["sales", "account"]}}
+{"qid": "q33", "text": "I like working with numbers", "category": "vague", "split": "dev", "profile": {"roles": ["finance", "analyst", "accountant"]}}
+{"qid": "q34", "text": "creative work with videos and social media", "category": "vague", "split": "test", "profile": {"roles": ["content", "social", "video"]}}
+{"qid": "q35", "text": "building the infrastructure behind apps", "category": "vague", "split": "dev", "profile": {"roles": ["platform", "devops", "infrastructure", "cloud"]}}
+{"qid": "q36", "text": "talking to customers and fixing their problems", "category": "vague", "split": "test", "profile": {"roles": ["support", "success"]}}
+{"qid": "q37", "text": "pyhton bakend develper", "category": "adversarial", "split": "dev", "profile": {"skills": ["python"], "roles": ["backend"]}}
+{"qid": "q38", "text": "kuberentes devops engneer", "category": "adversarial", "split": "test", "profile": {"skills": ["kubernetes"], "roles": ["devops"]}}
+{"qid": "q39", "text": "Softwareentwickler Java remote", "category": "adversarial", "split": "dev", "profile": {"skills": ["java"], "remote": true}}
+{"qid": "q40", "text": "data scientist mit Python in Berlin", "category": "adversarial", "split": "test", "profile": {"skills": ["python"], "locations": ["berlin"]}}
+{"qid": "q41", "text": "ML", "category": "adversarial", "split": "dev", "profile": {"roles": ["machine learning", "ml"]}}
+{"qid": "q42", "text": "dev", "category": "adversarial", "split": "test", "profile": {"roles": ["developer", "engineer"]}}
+{"qid": "q43", "text": "Vertrieb B2B SaaS", "category": "adversarial", "split": "dev", "profile": {"roles": ["sales", "vertrieb", "account"]}}
+{"qid": "q44", "text": "ingénieur logiciel Paris", "category": "adversarial", "split": "test", "profile": {"roles": ["engineer", "ingénieur"], "locations": ["paris"]}}

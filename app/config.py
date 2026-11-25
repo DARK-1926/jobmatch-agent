@@ -20,16 +20,21 @@ class Settings(BaseSettings):
     rrf_k: int = 60
     hnsw_ef_search: int = 40
     candidate_k: int = 50
+    keyword_or_fallback: bool = True  # retry keyword search with OR when AND finds nothing
+    embed_query_prefix: bool = True  # bge instruction prefix on queries
 
     # LLM (any OpenAI-compatible endpoint). Default: Gemini's OpenAI endpoint.
     llm_backend: str = "openai"  # "openai" = any OpenAI-compatible API, "fake" = scripted, no network
-    judge_model: str = "gemini-2.5-pro"
+    judge_model: str = "gemini-3.5-flash"
+    judge_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    judge_api_key: str = ""  # empty = reuse LLM_API_KEY
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     llm_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 2
     agent_max_iterations: int = 6
+    match_prompt_version: int = 2  # 1 = prose format (old), 2 = JSON example (see docs/EVAL.md)
     history_turns: int = 8  # older turns get folded into a rolling summary
 
     # Ranking weights (named features, see app/ranking.py)

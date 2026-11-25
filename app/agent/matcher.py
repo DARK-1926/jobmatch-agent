@@ -8,12 +8,19 @@ from pydantic import ValidationError
 from app.config import get_settings
 from app.schemas import MatchList, MatchResult, grounding_report
 
+# v1 described the shape in prose; qwen2.5 then wrote reasons as plain strings (see docs/EVAL.md).
+FORMAT_V1 = 'Return only JSON: {"matches": [...]}.'
+FORMAT_V2 = """Return only JSON in exactly this shape (each reason is an OBJECT, never a plain string):
+{"matches": [{"job_id": 123, "score": 72,
+  "reasons": [{"claim": "Uses Python for backend APIs", "evidence_quote": "build REST APIs in Python"}],
+  "dealbreakers": ["on-site only"], "missing_skills": ["Kubernetes"]}]}"""
+
 MATCH_PROMPT = """You explain why jobs match a candidate. For EACH job return an object with:
 job_id (int), score (0-100), reasons (1-3 items of {{claim, evidence_quote}}), dealbreakers (list of str),
 missing_skills (list of str).
 Rules: evidence_quote MUST be copied word for word from that job's text (a short phrase, max 25 words).
 Do not invent facts. If something the user wants is absent, put it in dealbreakers or missing_skills.
-Return only JSON: {{"matches": [...]}}.
+{format_rules}
 
 USER PREFERENCES: {prefs}
 USER REQUEST: {request}
@@ -25,12 +32,14 @@ def explain_matches(client: Any, jobs: list[dict[str, Any]], prefs: dict[str, An
     """Returns {matches, retries, failed, grounding, latency_ms, tokens}. Never raises on bad JSON."""
     if not jobs:
         return {"matches": [], "retries": 0, "failed": False, "grounding": {"quotes": 0, "grounded": 0},
-                "latency_ms": 0, "tokens": 0}
+                "latency_ms": 0, "tokens": 0, "errors": []}
     payload = [{"id": j["id"], "title": j["title"], "text": j["description_clean"][:3000]} for j in jobs]
     messages: list[dict[str, Any]] = [{"role": "user", "content": MATCH_PROMPT.format(
-        prefs=json.dumps(prefs), request=request, jobs=json.dumps(payload))}]
+        prefs=json.dumps(prefs), request=request, jobs=json.dumps(payload),
+        format_rules=FORMAT_V1 if get_settings().match_prompt_version == 1 else FORMAT_V2)}]
     texts = {j["id"]: f"{j['title']}\n{j['description_clean']}" for j in jobs}
     t0, tokens, retries = time.perf_counter(), 0, 0
+    errors: list[str] = []  # why each failed attempt failed, so evals can explain retries
     parsed: MatchList | None = None
     for attempt in range(max_retries + 1):
         resp = client.chat.completions.create(model=model or get_settings().llm_model, messages=messages,
@@ -41,6 +50,7 @@ def explain_matches(client: Any, jobs: list[dict[str, Any]], prefs: dict[str, An
             parsed = MatchList.model_validate_json(_strip_fences(content))
             break
         except ValidationError as e:
+            errors += [f"{'.'.join(map(str, x['loc']))}: {x['type']}" for x in e.errors()[:3]]
             if attempt == max_retries:
                 break  # out of retries: counted as a failure by the caller
             retries += 1
@@ -57,7 +67,7 @@ def explain_matches(client: Any, jobs: list[dict[str, Any]], prefs: dict[str, An
         matches.append(m)
     return {"matches": [_with_flags(m, texts[m.job_id]) for m in matches], "retries": retries,
             "failed": parsed is None, "grounding": total,
-            "latency_ms": int((time.perf_counter() - t0) * 1000), "tokens": tokens}
+            "latency_ms": int((time.perf_counter() - t0) * 1000), "tokens": tokens, "errors": errors}
 
 
 def _with_flags(m: MatchResult, text: str) -> dict[str, Any]:

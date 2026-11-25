@@ -86,7 +86,7 @@ def _or_query(query: str) -> str:
 def keyword(conn: Conn, query: str, f: Filters, k: int) -> list[int]:
     where, params = _where(f)
     rows = conn.execute(KEYWORD_SQL.format(where=where), {**params, "q": query, "k": k}).fetchall()
-    if not rows and _or_query(query):
+    if not rows and get_settings().keyword_or_fallback and _or_query(query):
         rows = conn.execute(KEYWORD_OR_SQL.format(where=where), {**params, "qor": _or_query(query), "k": k}).fetchall()
     return [r["id"] for r in rows]
 
