@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobMatch Agent</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --muted:#666; --line:#ddd; --accent:#2f5d8a; --ok:#2e7d32; --warn:#b26a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --card:#1f1f22; --ink:#eee; --muted:#aaa; --line:#333; --accent:#8bb4e0; --ok:#7bc47f; --warn:#e0a84f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  #log { display:flex; flex-direction:column; gap:8px; margin:16px 0; }
+  .msg { padding:8px 12px; border-radius:8px; max-width:90%; white-space:pre-wrap; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .bot { align-self:flex-start; background:var(--card); border:1px solid var(--line); }
+  form { display:flex; gap:8px; position:sticky; bottom:0; background:var(--bg); padding:8px 0; }
+  input { flex:1; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+  button { padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; font:inherit; }
+  button[type=submit] { background:var(--accent); color:#fff; border:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .card h3 { margin:0; font-size:16px; }
+  .card ul { margin:6px 0; padding-left:18px; }
+  q { font-style: italic; }
+  .ungrounded { color: var(--warn); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  .chips span { font-size:12px; border:1px solid var(--line); border-radius:99px; padding:1px 8px; }
+  button.voted { outline: 2px solid var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>JobMatch Agent</h1>
+  <div class="muted">Tell the agent what job you want. It searches real postings, ranks them for you and quotes the posting for each reason. Data: Arbeitnow and Jobicy (links on each card).</div>
+  <div id="log"></div>
+  <form id="f"><input id="q" autocomplete="off" placeholder="e.g. remote python backend internship" required><button type="submit">Send</button></form>
+</main>
+<script>
+// Anonymous session id; storage can throw in private mode, so fall back to an in-memory id.
+function sessionId() {
+  const fresh = "s_" + Math.random().toString(36).slice(2, 14);
+  try {
+    let id = localStorage.getItem("jobmatch_session");
+    if (!id) { id = fresh; localStorage.setItem("jobmatch_session", id); }
+    return id;
+  } catch (e) { return fresh; }
+}
+const SID = sessionId();
+const log = document.getElementById("log");
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function card(m) {
+  const c = el("div", "card");
+  const h = el("h3"); const a = el("a", null, m.title); a.href = m.url; a.target = "_blank"; a.rel = "noopener"; h.append(a); c.append(h);
+  c.append(el("div", "muted", `${m.company} · ${m.location || "n/a"}${m.remote ? " · remote" : ""} · score ${m.rank_score} · ${m.attribution}`));
+  const ex = m.explanation;
+  if (ex) {
+    const ul = el("ul");
+    ex.reasons.forEach(r => {
+      const li = el("li", r.grounded ? "" : "ungrounded", r.claim + " — ");
+      li.append(el("q", null, r.evidence_quote));
+      if (!r.grounded) li.append(el("span", null, " (quote not found in posting)"));
+      ul.append(li);
+    });
+    c.append(ul);
+    if (ex.dealbreakers.length) c.append(el("div", null, "Dealbreakers: " + ex.dealbreakers.join(", ")));
+    if (ex.missing_skills.length) c.append(el("div", null, "Missing skills: " + ex.missing_skills.join(", ")));
+  }
+  const chips = el("div", "row chips");
+  Object.entries(m.contributions).filter(([, v]) => v !== 0).forEach(([k, v]) => chips.append(el("span", null, `${k} ${v > 0 ? "+" : ""}${v}`)));
+  c.append(chips);
+  const row = el("div", "row");
+  [[1, "👍"], [-1, "👎"]].forEach(([vote, label]) => {
+    const b = el("button", null, label); b.type = "button"; b.setAttribute("aria-label", vote > 0 ? "Good match" : "Bad match");
+    b.onclick = async () => {
+      const r = await fetch("/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: SID, job_id: m.job_id, vote }) });
+      if (r.ok) { row.querySelectorAll("button").forEach(x => x.classList.remove("voted")); b.classList.add("voted"); }
+    };
+    row.append(b);
+  });
+  c.append(row);
+  return c;
+}
+
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = document.getElementById("q"); const text = q.value.trim(); if (!text) return;
+  log.append(el("div", "msg user", text)); q.value = "";
+  const wait = el("div", "msg bot", "Searching…"); log.append(wait);
+  try {
+    const r = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: SID, message: text }) });
+    const data = await r.json();
+    if (!r.ok) { wait.textContent = "Error: " + (data.detail || r.status); return; }
+    wait.textContent = data.reply;
+    data.matches.forEach(m => log.append(card(m)));
+  } catch (err) { wait.textContent = "Network error, try again."; }
+  window.scrollTo(0, document.body.scrollHeight);
+};
+</script>
+</body>
+</html>
