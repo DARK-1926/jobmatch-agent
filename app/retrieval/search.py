@@ -2,9 +2,8 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-import psycopg
-
 from app.config import get_settings
+from app.db import Conn
 from app.embed import embed
 from app.retrieval.rrf import rrf
 
@@ -69,7 +68,7 @@ LIMIT %(k)s
 """
 
 
-def dense(conn: psycopg.Connection, query: str, f: Filters, k: int, ef_search: int | None = None) -> list[int]:
+def dense(conn: Conn, query: str, f: Filters, k: int, ef_search: int | None = None) -> list[int]:
     where, params = _where(f)
     ef = ef_search or get_settings().hnsw_ef_search
     # SET LOCAL only lasts for this transaction; value is an int we control, not user input.
@@ -84,7 +83,7 @@ def _or_query(query: str) -> str:
     return " | ".join(w for w in words if w)
 
 
-def keyword(conn: psycopg.Connection, query: str, f: Filters, k: int) -> list[int]:
+def keyword(conn: Conn, query: str, f: Filters, k: int) -> list[int]:
     where, params = _where(f)
     rows = conn.execute(KEYWORD_SQL.format(where=where), {**params, "q": query, "k": k}).fetchall()
     if not rows and _or_query(query):
@@ -92,7 +91,7 @@ def keyword(conn: psycopg.Connection, query: str, f: Filters, k: int) -> list[in
     return [r["id"] for r in rows]
 
 
-def search(conn: psycopg.Connection, query: str, filters: Filters | None = None, k: int = 10,
+def search(conn: Conn, query: str, filters: Filters | None = None, k: int = 10,
            mode: str | None = None, rrf_k: int | None = None, ef_search: int | None = None) -> list[int]:
     s = get_settings()
     f = filters or Filters()
@@ -108,7 +107,7 @@ def search(conn: psycopg.Connection, query: str, filters: Filters | None = None,
     return [doc_id for doc_id, _ in fused[:k]]
 
 
-def get_jobs(conn: psycopg.Connection, ids: list[int]) -> list[dict[str, Any]]:
+def get_jobs(conn: Conn, ids: list[int]) -> list[dict[str, Any]]:
     """Fetch jobs keeping the order of ids."""
     if not ids:
         return []

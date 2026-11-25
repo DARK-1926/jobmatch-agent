@@ -4,10 +4,8 @@ import hashlib
 import json
 from collections.abc import Callable
 
-import psycopg
-
 from app.config import get_settings
-from app.db import connect
+from app.db import Conn, connect
 from app.embed import embed
 from app.ingest.clean import normalize_ws
 from app.ingest.sources import FETCHERS, SOURCE_INFO, JobRecord
@@ -24,7 +22,7 @@ def embed_text(title: str, company: str, location: str, tags: list[str], desc: s
     return f"{title}. {company}. {location}. {', '.join(tags)}. {desc[:2000]}"
 
 
-def ensure_source(conn: psycopg.Connection, name: str) -> int:
+def ensure_source(conn: Conn, name: str) -> int:
     base, attribution = SOURCE_INFO[name]
     row = conn.execute(
         """INSERT INTO sources (name, base_url, attribution) VALUES (%s, %s, %s)
@@ -78,7 +76,7 @@ def ingest_source(name: str, fetch: Callable[[], list[JobRecord]] | None = None,
             raise
 
 
-def _ingest(conn: psycopg.Connection, source_id: int, records: list[JobRecord]) -> dict[str, int]:
+def _ingest(conn: Conn, source_id: int, records: list[JobRecord]) -> dict[str, int]:
     # De-duplicate within one fetch (APIs sometimes repeat a posting across pages).
     by_id = {r.external_id: r for r in records}
     existing = {row["external_id"]: row["content_hash"] for row in conn.execute(
@@ -108,7 +106,7 @@ def _ingest(conn: psycopg.Connection, source_id: int, records: list[JobRecord]) 
     return counts
 
 
-def embed_pending(conn: psycopg.Connection, source_id: int | None = None, batch: int = 64) -> int:
+def embed_pending(conn: Conn, source_id: int | None = None, batch: int = 64) -> int:
     """Embed active rows whose embedding is missing or was made from an older hash."""
     rows = conn.execute(
         """SELECT id, title, company, location, tags, description_clean, content_hash FROM jobs
