@@ -1,0 +1,22 @@
+{
+  "arbeitnow": {
+    "fetched": 892,
+    "inserted": 0,
+    "updated": 0,
+    "unchanged": 892,
+    "deactivated": 0,
+    "embedded": 0
+  },
+  "jobicy": {
+    "fetched": 100,
+    "inserted": 0,
+    "updated": 0,
+    "unchanged": 100,
+    "deactivated": 0,
+    "embedded": 0
+  }
+}
+
+real	0m10.096s
+user	0m0.000s
+sys	0m0.031s
