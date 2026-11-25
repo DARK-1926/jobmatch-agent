@@ -1,0 +1,18 @@
+ id |   name    | status | fetched | inserted | updated | unchanged | deactivated | embedded | secs 
+----+-----------+--------+---------+----------+---------+-----------+-------------+----------+------
+  1 | arbeitnow | ok     |     892 |      892 |       0 |         0 |           0 |      892 |    4
+  2 | jobicy    | ok     |     100 |      100 |       0 |         0 |           0 |      100 |    1
+  3 | arbeitnow | ok     |     892 |        0 |       0 |       892 |           0 |        0 |    2
+  4 | jobicy    | ok     |     100 |        0 |       0 |       100 |           0 |        0 |    1
+  5 | arbeitnow | ok     |     898 |      378 |     254 |       266 |         372 |      632 |    1
+  6 | jobicy    | ok     |     100 |       70 |       0 |        30 |          70 |       70 |    0
+(6 rows)
+
+ total | active | uniq 
+-------+--------+------
+  1440 |    998 | 1440
+(1 row)
+
+
+Note: the secs column above is wrong for runs 1-6. finished_at used now(), which is the transaction start
+time in Postgres; fixed to clock_timestamp() in Phase 6. Row counts are correct.

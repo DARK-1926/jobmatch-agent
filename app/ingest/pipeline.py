@@ -63,14 +63,14 @@ def ingest_source(name: str, fetch: Callable[[], list[JobRecord]] | None = None,
         try:
             counts = _ingest(conn, source_id, fetch())
             conn.execute(
-                """UPDATE ingest_runs SET finished_at = now(), status = 'ok', fetched = %(fetched)s,
+                """UPDATE ingest_runs SET finished_at = clock_timestamp(), status = 'ok', fetched = %(fetched)s,
                    inserted = %(inserted)s, updated = %(updated)s, unchanged = %(unchanged)s,
                    deactivated = %(deactivated)s, embedded = %(embedded)s WHERE id = %(id)s""",
                 {**counts, "id": run_id})
             return counts
         except Exception as e:
             conn.rollback()
-            conn.execute("UPDATE ingest_runs SET finished_at = now(), status = 'failed', error = %s WHERE id = %s",
+            conn.execute("UPDATE ingest_runs SET finished_at = clock_timestamp(), status = 'failed', error = %s WHERE id = %s",
                          (str(e)[:500], run_id))
             conn.commit()
             raise

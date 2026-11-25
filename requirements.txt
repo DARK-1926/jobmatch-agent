@@ -8,5 +8,5 @@ numpy==1.26.4
 httpx==0.28.1
 openai==1.57.4
 celery[redis]==5.4.0
-redis==5.2.1
+kombu==5.4.2  # newer kombu needs redis-py>=6.1, which celery 5.4 does not install
 sentence-transformers==3.3.1

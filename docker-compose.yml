@@ -35,6 +35,10 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_started}
     # -B runs celery beat inside the worker: fine for one worker, see docs/DESIGN.md
-    command: celery -A app.worker worker -B --loglevel=info
+    command: celery -A app.worker worker -B --loglevel=info -s /tmp/celerybeat-schedule
+    healthcheck:  # the image's healthcheck probes the API port; the worker answers Celery pings instead
+      test: ["CMD-SHELL", "celery -A app.worker inspect ping -d celery@$$HOSTNAME"]
+      interval: 60s
+      timeout: 20s
 volumes:
   pgdata:
