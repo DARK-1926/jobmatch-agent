@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobMatch: fewer jobs, better reasons</title>
+<meta name="description" content="A job-matching agent that searches live postings, ranks them for you, and quotes the posting for every reason.">
+<link rel="preload" as="image" href="/static/film/journey/poster.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.15.1/index.js",
+  "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.15.1/ScrollTrigger.js",
+  "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.27/dist/lenis.mjs"
+} }
+</script>
+<style>
+  /* Paper + ink + one highlighter (spec/film.md section 2). Light only: the film is daylight. */
+  :root { --paper: #efe9dc; --ink: #1d2a44; --hi: #f4e04d; --muted: #5d6578; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { font: 15px/1.5 "JetBrains Mono", ui-monospace, monospace; }
+  .serif { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .nav { position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; justify-content: space-between;
+         align-items: center; padding: 18px 24px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+  .nav a { color: inherit; text-decoration: none; }
+  .pill { background: var(--ink); color: var(--paper) !important; padding: 10px 18px; border-radius: 999px; letter-spacing: .1em; }
+  .pill:hover, .pill:focus-visible { background: #2c3d61; outline: 2px solid var(--hi); outline-offset: 2px; }
+  .loader { position: fixed; left: 0; top: 0; height: 2px; width: 100%; z-index: 30; pointer-events: none; }
+  .loader i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .2s; }
+
+  /* One continuous film. The poster is the section background, so the first screen is never empty. */
+  .film { position: relative; height: 100svh; overflow: hidden;
+          background: var(--paper) url(/static/film/journey/poster.webp) center / cover no-repeat; }
+  .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .film::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(239,233,220,.8) 0%, rgba(239,233,220,.35) 32%, rgba(239,233,220,0) 55%); }
+  /* film grain: one tiny SVG noise tile, ties the AI frames together and hides upscaling texture */
+  .grain { position: absolute; inset: -50%; z-index: 2; pointer-events: none; opacity: .09; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 1s steps(4) infinite; }
+  @keyframes grain { 0% { transform: translate(0,0) } 25% { transform: translate(-3%,2%) } 50% { transform: translate(2%,-3%) } 75% { transform: translate(-2%,-2%) } }
+  .film-stills { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; z-index: 3; }
+  .film-stills img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* Everything that sits on the film. Each layer's opacity is driven by scroll progress in JS. */
+  .layer { position: absolute; z-index: 4; margin: 0; pointer-events: none; will-change: opacity, transform; }
+  .intro h1 { font-size: clamp(56px, 10vw, 168px); line-height: .9; letter-spacing: -.02em; margin: 0; max-width: 11ch; }
+  .intro h1 em { font-style: italic; background: linear-gradient(transparent 58%, var(--hi) 58% 92%, transparent 92%); }
+  .intro { left: 5vw; top: 16vh; }
+  .intro p { margin: 4vh 0 0; max-width: 36ch; font-size: 13px; padding: 12px 14px; background: rgba(239,233,220,.9); }
+  .num { left: 4vw; top: 50%; transform: translateY(-58%); font-size: clamp(120px, 26vw, 420px); line-height: .8;
+         letter-spacing: -.04em; font-variant-numeric: tabular-nums; text-shadow: 0 0 40px rgba(239,233,220,.9); }
+  .label { left: 4.6vw; top: calc(50% + clamp(54px, 11vw, 180px)); font-size: 12px; letter-spacing: .16em;
+           text-transform: uppercase; background: var(--paper); padding: 6px 10px; }
+  .picks { right: 4vw; top: 50%; transform: translateY(-50%); width: min(30rem, 40vw); list-style: none; padding: 0; }
+  .picks li { background: rgba(239,233,220,.94); padding: 12px 16px; margin-bottom: 10px; border-left: 3px solid var(--hi);
+              font-size: 13px; opacity: 0; transform: translateX(24px); transition: opacity .4s, transform .4s; }
+  .picks li.in { opacity: 1; transform: none; }
+  .picks li b { display: block; font: 400 22px/1.15 "Instrument Serif", Georgia, serif; }
+  .picks li.src { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); margin: 0 0 8px;
+                  padding: 6px 10px; border: 0; background: var(--paper); opacity: 1; transform: none; display: inline-block; }
+  .quote { left: 4vw; right: 4vw; bottom: 14vh; font-size: clamp(40px, 7vw, 120px); line-height: 1; }
+  .quote span { padding: 0 .12em; background: linear-gradient(var(--hi), var(--hi)) no-repeat left / var(--sweep, 0%) 70%; }
+  .quote span::after { content: "▍"; font-size: .6em; vertical-align: .15em; opacity: var(--caret, 0); }
+  .chrome { position: absolute; z-index: 5; left: 24px; right: 24px; bottom: 20px; display: flex; justify-content: space-between;
+            align-items: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
+  .chrome .bar { width: 160px; height: 2px; background: rgba(29,42,68,.2); }
+  .chrome .bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+
+  /* Closing */
+  .close { position: relative; min-height: 100svh; display: grid; align-items: center; overflow: hidden; }
+  .close img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .close::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(260deg, rgba(239,233,220,.95) 0%, rgba(239,233,220,.8) 40%, rgba(239,233,220,0) 70%); }
+  .close .copy { position: relative; z-index: 2; justify-self: end; margin-right: 6vw; max-width: 30rem; }
+  .close h2 { margin: 0 0 18px; font-size: clamp(40px, 6vw, 88px); line-height: .95; }
+  .close .q { font-size: 13px; margin: 0 0 22px; }
+  .close mark { background: var(--hi); color: var(--ink); padding: 0 .2em; }
+  .facts { list-style: none; margin: 0 0 28px; padding: 0; font-size: 12px; color: var(--muted); }
+  .facts li { padding: 6px 0; border-top: 1px solid rgba(29,42,68,.15); }
+  footer { padding: 18px 24px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between; }
+  footer a { color: inherit; }
+
+  @media (max-width: 767px) {
+    .nav { padding: 14px 16px; } .nav span { display: none; }
+    .film::after { background: linear-gradient(180deg, rgba(239,233,220,.85) 0%, rgba(239,233,220,.3) 45%, rgba(239,233,220,0) 62%); }
+    .intro { left: 16px; right: 16px; top: 12vh; } .intro h1 { font-size: clamp(48px, 15vw, 80px); }
+    .num { left: 16px; top: 13vh; transform: none; font-size: 34vw; }
+    .label { left: 18px; top: calc(13vh + 30vw); }
+    .picks { left: 16px; right: 16px; width: auto; top: auto; bottom: 9vh; transform: none; }
+    .picks li b { font-size: 18px; }
+    .quote { left: 16px; right: 16px; bottom: 12vh; font-size: 11vw; }
+    .chrome { left: 16px; right: 16px; } .chrome .bar { width: 80px; }
+    .close::after { background: linear-gradient(0deg, rgba(239,233,220,.96) 0%, rgba(239,233,220,.85) 55%, rgba(239,233,220,.2) 100%); }
+    .close { align-items: end; } .close .copy { justify-self: stretch; margin: 0 16px 10vh; }
+  }
+  @media (prefers-reduced-motion: reduce) { .grain { animation: none; } .num, .label, .picks, .quote { display: none; } }
+</style>
+</head>
+<body>
+  <div class="loader" aria-hidden="true"><i></i></div>
+  <header class="nav">
+    <a href="/">JobMatch</a>
+    <span aria-hidden="true">Scroll to sort the storm</span>
+    <a class="pill" href="/app">Try it</a>
+  </header>
+
+  <main>
+    <section class="film" id="journey" aria-label="Film: a storm of job postings settles, three come forward, one line is highlighted">
+      <canvas aria-hidden="true"></canvas>
+      <div class="grain" aria-hidden="true"></div>
+
+      <div class="layer intro" data-show="0,0.07">
+        <h1 class="serif">Fewer jobs. <em>Better</em> reasons.</h1>
+        <p>An agent that searches live postings, ranks them for you, and quotes the posting for every reason it gives.</p>
+      </div>
+      <p class="layer num serif" aria-hidden="true">992</p>
+      <p class="layer label" aria-hidden="true">live postings in the index</p>
+      <ol class="layer picks" aria-label="Top three for 'python backend', live from the index"></ol>
+      <p class="layer quote serif" aria-hidden="true"><span></span></p>
+
+      <div class="chrome" aria-hidden="true"><span class="stage">00 / 03 &nbsp;scroll</span><span class="bar"><i></i></span></div>
+      <p class="sr">992 live postings. Hybrid search and your preferences narrow them to three. Each reason is quoted from the posting, word for word.</p>
+    </section>
+
+    <section class="close" aria-label="Every reason is quoted">
+      <img src="/static/img/s3.webp" alt="A job posting on a desk with one line highlighted in yellow" loading="lazy">
+      <div class="copy">
+        <h2 class="serif">Every reason is quoted from the posting.</h2>
+        <p class="q">Why it fits: <mark>“build REST APIs in Python”</mark>, copied word for word and checked against the job text.</p>
+        <ul class="facts">
+          <li>nDCG@10 0.818 with personalisation, human-labelled test set</li>
+          <li>89% of evidence quotes found verbatim in the posting</li>
+          <li>Ungrounded quotes are flagged, never hidden</li>
+        </ul>
+        <a class="pill" href="/app">Try the agent →</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Jobs from <a href="https://www.arbeitnow.com">Arbeitnow</a> and <a href="https://jobicy.com">Jobicy</a>. Numbers from docs/EVAL.md.</span>
+    <span>Imagery and film are AI-generated (Google Gemini / Veo), upscaled with Real-ESRGAN; not photographs of a real place.</span>
+  </footer>
+
+<script type="module">
+import Lenis from 'lenis';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { FilmScrub } from '/static/film.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduced) {
+  const lenis = new Lenis({ lerp: 0.12 });  // driven by GSAP's ticker so ScrollTrigger stays in sync
+  window.__lenis = lenis;  // test hook: scroll through Lenis, not window.scrollTo (Lenis would snap back)
+  lenis.on('scroll', ScrollTrigger.update);
+  gsap.ticker.add((t) => lenis.raf(t * 1000));
+  gsap.ticker.lagSmoothing(0);
+}
+
+// One real frame at a time (no blending: blended frames look like ghosted slow motion when you stop).
+// The overlay is driven from draw(), so text and picture always show the same moment.
+class StoryFilm extends FilmScrub {
+  draw() {
+    super.draw();
+    this.onStory?.(this.state.f / (this.count - 1));
+  }
+}
+
+const $ = (s) => document.querySelector(s);
+const section = $('#journey');
+const L = { intro: $('.intro'), num: $('.num'), label: $('.label'), picks: $('.picks'), quote: $('.quote'),
+            qspan: $('.quote span'), stage: $('.chrome .stage'), bar: $('.chrome .bar i') };
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const ease = (p) => 1 - Math.pow(1 - p, 3);
+const fade = (p, a, b, w = 0.025) => clamp(Math.min((p - a) / w + 1, (b - p) / w + 1));  // 1 inside [a,b], soft edges
+const QUOTE = '“build REST APIs in Python”';
+
+// The live top-3 shown when the counter reaches 3: a real /search call against the index.
+let picks = [];
+(async () => {
+  let sid = 'landing-' + Math.random().toString(36).slice(2, 10);
+  try { sid = localStorage.getItem('jobmatch_session') || sid; } catch (e) { /* private mode: anonymous id */ }
+  try {
+    const r = await fetch('/search', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ session_id: sid, query: 'python backend developer', k: 3, mode: 'hybrid' }) });
+    if (!r.ok) return;
+    picks = (await r.json()).results;
+    L.picks.innerHTML = '<li class="src">Live from the index: “python backend developer”</li>' + picks.map((j) =>
+      `<li><b></b><span></span></li>`).join('');
+    [...L.picks.querySelectorAll('li:not(.src)')].forEach((li, k) => {   // textContent: titles come from job boards
+      li.querySelector('b').textContent = picks[k].title;
+      li.querySelector('span').textContent = `${picks[k].company} · ${picks[k].location || 'n/a'}${picks[k].remote ? ' · remote' : ''}`;
+    });
+  } catch (e) { /* offline: the film still works, the list just stays empty */ }
+})();
+
+// The whole story as a function of overall progress p (0..1). Shot cuts come from the manifest.
+let cuts = [1 / 3, 2 / 3];
+function story(p) {
+  const shot = p < cuts[0] ? 0 : p < cuts[1] ? 1 : 2;
+  const local = shot === 0 ? p / cuts[0] : shot === 1 ? (p - cuts[0]) / (cuts[1] - cuts[0]) : (p - cuts[1]) / (1 - cuts[1]);
+  L.intro.style.opacity = fade(p, -1, 0.06);
+  L.intro.style.transform = `translateY(${-clamp(p / 0.08) * 40}px)`;
+
+  // 992 holds through the storm, counts down through the sort, gives way to the quote.
+  const n = shot === 0 ? 992 : shot === 1 ? Math.max(3, Math.round(992 - 989 * ease(clamp(local / 0.8)))) : 1;
+  L.num.textContent = String(n);
+  L.num.style.opacity = fade(p, 0.08, cuts[1] + 0.03);
+  L.label.textContent = shot === 0 ? (local < 0.6 ? 'live postings in the index' : 'most of them are not for you')
+    : shot === 1 ? (local < 0.8 ? 'hybrid search + your preferences' : 'ranked for you') : 'the reason, quoted from the posting';
+  L.label.style.opacity = fade(p, 0.08, 0.98);
+
+  // the three real titles slide in one by one as the three pages come forward
+  const pickOn = shot === 1 && local > 0.8 || shot === 2 && local < 0.12;
+  L.picks.style.opacity = pickOn ? 1 : 0;
+  [...L.picks.children].forEach((li, k) => li.classList.toggle('in', pickOn && (k === 0 || local > 0.8 + k * 0.05 || shot === 2)));
+
+  // quote types itself, then the highlight sweeps in step with the film's stroke
+  const q = shot === 2 ? local : 0;
+  L.quote.style.opacity = shot === 2 && local > 0.18 ? 1 : 0;
+  L.qspan.textContent = QUOTE.slice(0, Math.round(clamp((q - 0.2) / 0.25) * QUOTE.length));
+  L.quote.style.setProperty('--caret', q > 0.2 && q < 0.5 ? 1 : 0);
+  L.quote.style.setProperty('--sweep', `${Math.round(clamp((q - 0.5) / 0.4) * 100)}%`);
+
+  L.stage.innerHTML = p < 0.06 ? '00 / 03 &nbsp;scroll' : `0${shot + 1} / 03 &nbsp;${['storm', 'sort', 'quote'][shot]}`;
+  L.bar.style.width = `${p * 100}%`;
+}
+
+const loadBar = $('.loader i');
+const ok = await fetch('/static/film/journey/manifest.json').then((r) => r.ok ? r.json() : null).catch(() => null);
+if (ok) {
+  const c = ok.cuts_desktop;  // frame numbers before interpolation; c[2] is the original total
+  cuts = [c[0] / c[2], c[1] / c[2]];
+  // scrub: true = the film follows the (Lenis-smoothed) scroll exactly, so it stops when you stop.
+  const film = new StoryFilm({ base: '/static/film/journey', section, length: 6, scrub: true });
+  film.onStory = story;
+  const timer = setInterval(() => {
+    if (film.count) loadBar.style.width = `${(film.loaded / film.count) * 100}%`;
+    if (film.count && film.loaded >= film.count) { clearInterval(timer); loadBar.parentElement.style.opacity = 0; }
+  }, 100);
+  await film.init();
+  story(0);
+  window.__films = [film];  // test hook
+}
+</script>
+</body>
+</html>

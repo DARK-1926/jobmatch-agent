@@ -7,3 +7,7 @@ __pycache__/
 .ruff_cache/
 eval/results/*.tmp
 eval/labels_backup_before_relabel.jsonl
+
+# Scroll-film frames for the landing page: 300+ MB, built locally by scripts/film_*.sh
+film/
+static/film/
