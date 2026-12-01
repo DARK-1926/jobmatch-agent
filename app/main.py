@@ -2,20 +2,24 @@
 import json
 import logging
 import pathlib
+import threading
 import time
 import uuid
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.agent.loop import run_agent
 from app.agent.tools import record_feedback, search_and_rank
 from app.config import get_settings
 from app.db import connect
-from app.llm import make_client
+from app.llm import make_client, make_fallback_client
 
 
 class JsonFormatter(logging.Formatter):
@@ -32,7 +36,18 @@ handler.setFormatter(JsonFormatter())
 logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 log = logging.getLogger("api")
 
-app = FastAPI(title="JobMatch Agent")
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Load the embedding model in the background at startup, so the first visitor's search
+    # does not wait ~28 s for it (measured on 26 Nov 2026). Skipped for the fake test embedder.
+    if get_settings().embed_backend != "fake":
+        from app.embed import embed
+
+        threading.Thread(target=lambda: embed(["warm up"], is_query=True), daemon=True).start()
+    yield
+
+
+app = FastAPI(title="JobMatch Agent", lifespan=lifespan)
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "static"
 
 # In-memory sliding window per session. Fine for one process; Redis would be needed for many.
@@ -55,6 +70,10 @@ async def request_id_mw(request: Request, call_next: Any) -> Any:
     t = time.perf_counter()
     response = await call_next(request)
     response.headers["x-request-id"] = rid
+    if request.url.path.startswith("/static/film/"):
+        # Rebuilt films keep the same file names; make browsers revalidate (ETag -> cheap 304) so a
+        # rebuild never shows a stale mix of old and new frames.
+        response.headers["Cache-Control"] = "no-cache"
     log.info("request", extra={"request_id": rid, "path": request.url.path, "status": response.status_code,
                                "latency_ms": int((time.perf_counter() - t) * 1000)})
     return response
@@ -84,8 +103,16 @@ class FeedbackIn(BaseModel):
     vote: int = Field(description="1 or -1")
 
 
+app.mount("/static", StaticFiles(directory=STATIC), name="static")  # film frames, stills, film.js
+
+
 @app.get("/")
-def index() -> FileResponse:
+def landing() -> FileResponse:
+    return FileResponse(STATIC / "landing.html")
+
+
+@app.get("/app")
+def chat_ui() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
@@ -107,8 +134,25 @@ def ready() -> JSONResponse:
 @app.post("/chat")
 def chat(body: ChatIn, request: Request) -> dict[str, Any]:
     rate_limit(body.session_id)
+    from openai import APIError
+
+    s = get_settings()
+    attempts: list[tuple[Any, str | None]] = [(make_client(), None)]
+    fallback = make_fallback_client()
+    if fallback is not None:
+        attempts.append((fallback, s.llm_fallback_model))
+    last = ""
     with connect() as conn:
-        return run_agent(conn, make_client(), body.session_id, body.message, request.state.request_id)
+        for client, model in attempts:
+            try:
+                with conn.transaction():  # a failed attempt leaves no half-written turn behind
+                    out = run_agent(conn, client, body.session_id, body.message, request.state.request_id, model=model)
+                out["model"] = model or s.llm_model
+                return out
+            except APIError as e:  # quota (429), retired model (404), outage (5xx), connection errors
+                last = f"{type(e).__name__}: {getattr(e, 'status_code', '')}"
+                log.warning("llm provider failed", extra={"request_id": request.state.request_id, "error": last})
+    raise HTTPException(503, "The AI model is unavailable right now (main and fallback both failed). Try again later.")
 
 
 @app.post("/search")

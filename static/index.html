@@ -92,11 +92,17 @@ document.getElementById("f").onsubmit = async (e) => {
   const wait = el("div", "msg bot", "Searching…"); log.append(wait);
   try {
     const r = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: SID, message: text }) });
-    const data = await r.json();
-    if (!r.ok) { wait.textContent = "Error: " + (data.detail || r.status); return; }
+    // Read the body as text first: an error page is not JSON, and must not be shown as a network error.
+    const raw = await r.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (e) { /* not JSON */ }
+    if (!r.ok || !data) {
+      const why = (data && data.detail) || (r.status === 429 ? "Too many messages, wait a minute." : `Server error (${r.status}).`);
+      wait.textContent = "Couldn't answer: " + why; return;
+    }
     wait.textContent = data.reply;
     data.matches.forEach(m => log.append(card(m)));
-  } catch (err) { wait.textContent = "Network error, try again."; }
+  } catch (err) { wait.textContent = "Can't reach the server. Is it running? Try again."; }
   window.scrollTo(0, document.body.scrollHeight);
 };
 </script>

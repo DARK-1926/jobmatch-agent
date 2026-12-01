@@ -86,6 +86,7 @@ docs/           DESIGN, EVAL, DATA_SOURCES, DEPLOY, INTERVIEW_PREP, evidence/
 - **HNSW is not used at this size.** With about 1k rows Postgres picks exact scans for filtered queries (EXPLAIN output in DESIGN.md).
 - **Single-process rate limit.** Rate limiting is in memory; multiple instances would need Redis.
 - **Not deployed** (needs the owner's account; see docs/DEPLOY.md). There are no real users yet, so `/admin/stats` only shows test traffic.
+- **Landing-page film frames are not in the repo** (over 300 MB). Without them `/` shows the page with a plain background; the chat UI at `/app` and the API are unaffected.
 
 ## Next steps
 - Human-label the dev split, then re-tune on dev with real labels.

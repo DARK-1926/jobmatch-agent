@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     llm_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
+    # Fallback when the main provider fails (quota, outage, retired model). Default: another Gemini model,
+    # which has its own daily quota and uses no local GPU/RAM. For offline use set the Ollama URL instead
+    # (http://localhost:11434/v1, model qwen2.5:7b). Empty base URL = no fallback.
+    llm_fallback_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_fallback_model: str = "gemini-3.5-flash-lite"
+    llm_fallback_api_key: str = ""  # empty = reuse LLM_API_KEY (right for Gemini; Ollama ignores keys)
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 2
     agent_max_iterations: int = 6

@@ -18,6 +18,17 @@ def make_client() -> Any:
                   timeout=s.llm_timeout_s, max_retries=s.llm_max_retries)
 
 
+def make_fallback_client() -> Any:
+    """Second provider (default: another Gemini model). None when no fallback is configured."""
+    s = get_settings()
+    if s.llm_backend == "fake" or not s.llm_fallback_base_url:
+        return None
+    from openai import OpenAI
+
+    return OpenAI(base_url=s.llm_fallback_base_url, api_key=s.llm_fallback_api_key or s.llm_api_key or "none",
+                  timeout=s.llm_timeout_s, max_retries=1)
+
+
 def _resp(content: str | None = None, tool_calls: list[NS] | None = None) -> NS:
     msg = NS(content=content, tool_calls=tool_calls or None, role="assistant")
     return NS(choices=[NS(message=msg, finish_reason="tool_calls" if tool_calls else "stop")],

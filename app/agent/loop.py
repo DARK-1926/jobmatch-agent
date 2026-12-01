@@ -22,7 +22,8 @@ SYSTEM = """You help a user find jobs from a live index of real postings.
 
 
 def run_agent(conn: Conn, client: Any, user_id: str, text: str,
-              request_id: str = "", max_iterations: int | None = None) -> dict[str, Any]:
+              request_id: str = "", max_iterations: int | None = None,
+              model: str | None = None) -> dict[str, Any]:
     s = get_settings()
     cap = max_iterations or s.agent_max_iterations
     memory.ensure_user(conn, user_id)
@@ -40,17 +41,14 @@ def run_agent(conn: Conn, client: Any, user_id: str, text: str,
     reply, tokens, hit_cap = "", 0, True
     t0 = time.perf_counter()
     for _ in range(cap):
-        resp = client.chat.completions.create(model=s.llm_model, messages=msgs, tools=TOOL_SPECS, temperature=0.2)
+        resp = client.chat.completions.create(model=model or s.llm_model, messages=msgs, tools=TOOL_SPECS, temperature=0.2)
         u = getattr(resp, "usage", None)
         tokens += int((getattr(u, "prompt_tokens", 0) or 0) + (getattr(u, "completion_tokens", 0) or 0)) if u else 0
         msg = resp.choices[0].message
         if not msg.tool_calls:
             reply, hit_cap = msg.content or "", False
             break
-        msgs.append({"role": "assistant", "content": msg.content or "",
-                     "tool_calls": [{"id": c.id, "type": "function",
-                                     "function": {"name": c.function.name, "arguments": c.function.arguments}}
-                                    for c in msg.tool_calls]})
+        msgs.append(_assistant_turn(msg))
         for call in msg.tool_calls:
             result = _run_logged(conn, user_id, conv_id, request_id, call.function.name,
                                  call.function.arguments, state, tool_log)
@@ -59,7 +57,7 @@ def run_agent(conn: Conn, client: Any, user_id: str, text: str,
     if hit_cap:
         reply = reply or "I stopped after the maximum number of steps. Here is what I found so far."
 
-    match = explain_matches(client, state["shortlist"], memory.get_preferences(conn, user_id), text)
+    match = explain_matches(client, state["shortlist"], memory.get_preferences(conn, user_id), text, model=model)
     memory.add_message(conn, conv_id, "assistant", reply)
     memory.roll_summary(conn, conv_id, keep=s.history_turns, summarize=memory.simple_summary)
 
@@ -72,6 +70,17 @@ def run_agent(conn: Conn, client: Any, user_id: str, text: str,
     return {"reply": reply, "matches": cards, "tool_calls": tool_log, "hit_cap": hit_cap,
             "match_retries": match["retries"], "match_failed": match["failed"], "grounding": match["grounding"],
             "latency_ms": latency_ms}
+
+
+def _assistant_turn(msg: Any) -> dict[str, Any]:
+    """The model's tool-call message, sent back unchanged. Gemini 3.x attaches a hidden thought_signature
+    to each tool call and rejects the next request (400) if it is missing, so never rebuild it by hand."""
+    if hasattr(msg, "model_dump"):  # real OpenAI SDK object
+        return msg.model_dump(exclude_none=True)
+    return {"role": "assistant", "content": msg.content or "",  # FakeLLM (tests)
+            "tool_calls": [{"id": c.id, "type": "function",
+                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                           for c in msg.tool_calls]}
 
 
 def _run_logged(conn: Conn, user_id: str, conv_id: int, request_id: str, name: str,

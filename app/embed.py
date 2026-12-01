@@ -1,6 +1,6 @@
 """Embeddings. 'fake' backend gives deterministic vectors so tests need no model download."""
 import hashlib
-from functools import lru_cache
+import threading
 
 import numpy as np
 
@@ -17,11 +17,20 @@ def _fake_vec(text: str, dim: int) -> np.ndarray:
     return v / n if n else v
 
 
-@lru_cache
-def _model(name: str):  # type: ignore[no-untyped-def]
-    from sentence_transformers import SentenceTransformer  # heavy import, only when needed
+_models: dict[str, object] = {}
+_load_lock = threading.Lock()
 
-    return SentenceTransformer(name)
+
+def _model(name: str):  # type: ignore[no-untyped-def]
+    # FastAPI runs sync endpoints in a thread pool. Two first requests loading the model at the same time
+    # crashed with "Cannot copy out of meta tensor" (seen 26 Nov 2026), so loading is serialised.
+    if name not in _models:
+        with _load_lock:
+            if name not in _models:
+                from sentence_transformers import SentenceTransformer  # heavy import, only when needed
+
+                _models[name] = SentenceTransformer(name)
+    return _models[name]
 
 
 def embed(texts: list[str], is_query: bool = False, model: str | None = None) -> list[np.ndarray]:
