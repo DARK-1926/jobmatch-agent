@@ -1,0 +1,12 @@
+# Lean web-only requirements for a small host (Render free tier, 512 MB RAM): no torch, no celery.
+# Embeddings run through ONNX Runtime (EMBED_BACKEND=onnx). The index itself is built from a developer machine.
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pydantic-settings==2.6.1
+psycopg[binary]==3.2.3
+pgvector==0.3.6
+numpy==1.26.4
+httpx==0.28.1
+openai==1.57.4
+fastembed==0.5.1

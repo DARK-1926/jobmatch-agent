@@ -1,4 +1,5 @@
-"""Embeddings. 'fake' backend gives deterministic vectors so tests need no model download."""
+"""Embeddings. Backends: 'st' (sentence-transformers), 'onnx' (same model via fastembed, no torch, for small hosts),
+'fake' (deterministic vectors so tests need no model download)."""
 import hashlib
 import threading
 
@@ -33,6 +34,19 @@ def _model(name: str):  # type: ignore[no-untyped-def]
     return _models[name]
 
 
+def _onnx_model(name: str):  # type: ignore[no-untyped-def]
+    # Same model weights as sentence-transformers, run through ONNX Runtime without PyTorch.
+    # Used on hosts with little RAM (the free web tier), where torch alone would not fit.
+    key = "onnx:" + name
+    if key not in _models:
+        with _load_lock:
+            if key not in _models:
+                from fastembed import TextEmbedding  # only installed in requirements-render.txt
+
+                _models[key] = TextEmbedding(model_name=name)
+    return _models[key]
+
+
 def embed(texts: list[str], is_query: bool = False, model: str | None = None) -> list[np.ndarray]:
     s = get_settings()
     if s.embed_backend == "fake":
@@ -41,5 +55,8 @@ def embed(texts: list[str], is_query: bool = False, model: str | None = None) ->
     if is_query and "bge" in name and s.embed_query_prefix:
         # bge models are trained with this instruction prefix on queries only
         texts = ["Represent this sentence for searching relevant passages: " + t for t in texts]
+    if s.embed_backend == "onnx":
+        vecs = [np.asarray(v, dtype=np.float32) for v in _onnx_model(name).embed(texts, batch_size=16)]
+        return [v / n if (n := np.linalg.norm(v)) else v for v in vecs]  # unit length, like the st backend
     out = _model(name).encode(texts, normalize_embeddings=True, batch_size=32)
     return list(out)
