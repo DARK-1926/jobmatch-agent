@@ -6,7 +6,10 @@ RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Bake the embedding model into the image so containers start without a download.
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5')"
+# HF_HOME is outside /root so the non-root runtime user can read the baked model.
+ENV HF_HOME=/opt/hf
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5')" \
+ && chmod -R a+rX /opt/hf
 COPY app ./app
 COPY migrations ./migrations
 COPY static ./static
@@ -14,4 +17,5 @@ RUN useradd --create-home appuser
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Migrations are idempotent, so applying them on every start is safe (hosts like Hugging Face Spaces have no shell).
+CMD ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
